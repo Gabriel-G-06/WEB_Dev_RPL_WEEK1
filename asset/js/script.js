@@ -94,129 +94,226 @@ $(document).ready(function() {
     });
 });
 
-// ==================== INFINITE LOOP CARD SLIDER ====================
-$(document).ready(function() {
-    const sliderTrack = $('#sliderTrack');
-    const cards = $('.slider-card');
-    const prevBtn = $('#prevBtn');
-    const nextBtn = $('#nextBtn');
-    const indicatorsContainer = $('#indicators');
+// ==================== SEAMLESS INFINITE CARD SLIDER - ALWAYS CENTERED ====================
+document.addEventListener('DOMContentLoaded', function() {
+    const sliderTrack = document.getElementById('sliderTrack');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const indicatorsContainer = document.getElementById('indicators');
     
-    if (sliderTrack.length && cards.length > 0) {
-        const totalCards = cards.length;
-        let currentIndex = 0;
-        const cardWidth = 380 + 32; // card width + gap
-        let isAnimating = false;
-
-        // Clone cards for infinite loop
-        const firstClone = cards.first().clone().addClass('clone');
-        const lastClone = cards.last().clone().addClass('clone');
-        sliderTrack.append(firstClone);
-        sliderTrack.prepend(lastClone);
-
-        // Recalculate after cloning
-        const allCards = sliderTrack.find('.slider-card');
+    if (!sliderTrack) return;
+    
+    const originalCards = Array.from(document.querySelectorAll('.slider-card'));
+    
+    if (originalCards.length === 0) return;
+    
+    const cardWidth = 380; // Actual card width
+    const cardGap = 32; // Gap between cards (2rem = 32px)
+    const cardTotalWidth = cardWidth + cardGap;
+    
+    let currentIndex = 0;
+    let isTransitioning = false;
+    
+    // Clone cards for seamless loop (3 sets: prev, current, next)
+    function setupInfiniteLoop() {
+        // Clear existing content
+        sliderTrack.innerHTML = '';
         
-        // Create indicators (only for original cards)
-        for (let i = 0; i < totalCards; i++) {
-            const dot = $('<div class="indicator-dot"></div>');
-            if (i === currentIndex) dot.addClass('active');
-            dot.on('click', function() {
-                if (!isAnimating) goToSlide(i);
-            });
-            indicatorsContainer.append(dot);
-        }
+        // Create 3 sets of cards: [clone-end] [original] [clone-start]
+        const clonesBefore = originalCards.map(card => card.cloneNode(true));
+        const clonesAfter = originalCards.map(card => card.cloneNode(true));
         
-        const indicators = $('.indicator-dot');
-
-        // Update slider position
-        function updateSlider(animate = true) {
-            const offset = (currentIndex + 1) * cardWidth; // +1 because of prepended clone
-            const centerOffset = (sliderTrack.parent().width() / 2) - (380 / 2);
-            
-            if (animate) {
-                sliderTrack.css('transition', 'transform 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94)');
-            } else {
-                sliderTrack.css('transition', 'none');
-            }
-            
-            sliderTrack.css('transform', `translateX(${centerOffset - offset}px)`);
-            
-            // Update card states
-            allCards.removeClass('center');
-            allCards.eq(currentIndex + 1).addClass('center'); // +1 for clone offset
-            
-            // Update indicators
-            indicators.removeClass('active');
-            indicators.eq(currentIndex).addClass('active');
-        }
-
-        // Go to specific slide
-        function goToSlide(index, animate = true) {
-            if (isAnimating) return;
-            isAnimating = true;
-            
-            currentIndex = index;
-            updateSlider(animate);
-            
-            setTimeout(() => {
-                isAnimating = false;
-            }, 600);
-        }
-
-        // Next button - Infinite Loop
-        nextBtn.on('click', function() {
-            if (isAnimating) return;
-            isAnimating = true;
-            
-            currentIndex++;
-            updateSlider(true);
-            
-            // Check if we've reached the clone at the end
-            setTimeout(() => {
-                if (currentIndex >= totalCards) {
-                    currentIndex = 0;
-                    updateSlider(false); // Jump instantly to real first card
-                }
-                isAnimating = false;
-            }, 600);
-        });
-
-        // Previous button - Infinite Loop
-        prevBtn.on('click', function() {
-            if (isAnimating) return;
-            isAnimating = true;
-            
-            currentIndex--;
-            updateSlider(true);
-            
-            // Check if we've reached the clone at the beginning
-            setTimeout(() => {
-                if (currentIndex < 0) {
-                    currentIndex = totalCards - 1;
-                    updateSlider(false); // Jump instantly to real last card
-                }
-                isAnimating = false;
-            }, 600);
-        });
-
-        // Initialize position
-        updateSlider(false);
-
-        // Handle window resize
-        $(window).on('resize', function() {
-            updateSlider(false);
-        });
-
-        // Auto-play (optional - uncomment to enable)
-        /*
-        setInterval(function() {
-            if (!isAnimating) {
-                nextBtn.trigger('click');
-            }
-        }, 5000);
-        */
+        // Append in order: clones-before, originals, clones-after
+        clonesBefore.forEach(clone => sliderTrack.appendChild(clone));
+        originalCards.forEach(card => sliderTrack.appendChild(card));
+        clonesAfter.forEach(clone => sliderTrack.appendChild(clone));
+        
+        // Set initial position to show original cards (start at middle set)
+        currentIndex = originalCards.length;
+        updateSliderPosition(false); // No transition on init
     }
+    
+    // Create indicators
+    function createIndicators() {
+        if (!indicatorsContainer) return;
+        
+        indicatorsContainer.innerHTML = '';
+        originalCards.forEach((_, index) => {
+            const dot = document.createElement('div');
+            dot.classList.add('indicator-dot');
+            if (index === 0) dot.classList.add('active');
+            dot.addEventListener('click', () => goToSlide(index));
+            indicatorsContainer.appendChild(dot);
+        });
+    }
+    
+    // Update slider position - ALWAYS CENTER THE ACTIVE CARD
+    function updateSliderPosition(withTransition = true) {
+        const allCards = sliderTrack.querySelectorAll('.slider-card');
+        const sliderWrapper = sliderTrack.parentElement;
+        
+        // Calculate center offset
+        const wrapperWidth = sliderWrapper.offsetWidth;
+        const centerOffset = wrapperWidth / 2; // Center of viewport
+        const cardCenterOffset = cardWidth / 2; // Center of card
+        
+        // Calculate how far to move the track
+        // We want the current card's center to align with viewport center
+        const currentCardPosition = currentIndex * cardTotalWidth;
+        const translateX = centerOffset - cardCenterOffset - currentCardPosition;
+        
+        // Toggle transition
+        if (withTransition) {
+            sliderTrack.style.transition = 'transform 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+        } else {
+            sliderTrack.style.transition = 'none';
+        }
+        
+        sliderTrack.style.transform = `translateX(${translateX}px)`;
+        
+        // Update card states (center highlighting)
+        allCards.forEach((card, index) => {
+            card.classList.remove('center');
+            if (index === currentIndex) {
+                card.classList.add('center');
+            }
+        });
+        
+        // Update indicators based on real position
+        updateIndicators();
+    }
+    
+    // Update indicators
+    function updateIndicators() {
+        if (!indicatorsContainer) return;
+        
+        const indicators = indicatorsContainer.querySelectorAll('.indicator-dot');
+        const realIndex = getRealIndex(currentIndex);
+        
+        indicators.forEach((dot, index) => {
+            dot.classList.remove('active');
+            if (index === realIndex) {
+                dot.classList.add('active');
+            }
+        });
+    }
+    
+    // Get real index (wrapping logic)
+    function getRealIndex(index) {
+        const total = originalCards.length;
+        if (index < total) return total - 1 - (total - 1 - index);
+        if (index >= total * 2) return index - total * 2;
+        return index - total;
+    }
+    
+    // Handle seamless loop reset
+    function handleLoopReset() {
+        const total = originalCards.length;
+        
+        // If at cloned end, jump to real start
+        if (currentIndex >= total * 2) {
+            currentIndex = total;
+            updateSliderPosition(false); // Jump without animation
+        }
+        
+        // If at cloned start, jump to real end
+        if (currentIndex < total) {
+            currentIndex = total * 2 - 1;
+            updateSliderPosition(false); // Jump without animation
+        }
+    }
+    
+    // Go to next slide
+    function nextSlide() {
+        if (isTransitioning) return;
+        
+        isTransitioning = true;
+        currentIndex++;
+        updateSliderPosition(true);
+        
+        // Wait for transition to complete, then check for loop reset
+        setTimeout(() => {
+            handleLoopReset();
+            isTransitioning = false;
+        }, 500);
+    }
+    
+    // Go to previous slide
+    function prevSlide() {
+        if (isTransitioning) return;
+        
+        isTransitioning = true;
+        currentIndex--;
+        updateSliderPosition(true);
+        
+        // Wait for transition to complete, then check for loop reset
+        setTimeout(() => {
+            handleLoopReset();
+            isTransitioning = false;
+        }, 500);
+    }
+    
+    // Go to specific slide (from indicator)
+    function goToSlide(realIndex) {
+        if (isTransitioning) return;
+        
+        isTransitioning = true;
+        // Convert real index to current index (accounting for clones)
+        currentIndex = realIndex + originalCards.length;
+        updateSliderPosition(true);
+        
+        setTimeout(() => {
+            isTransitioning = false;
+        }, 500);
+    }
+    
+    // Event listeners
+    if (prevBtn) {
+        prevBtn.addEventListener('click', prevSlide);
+    }
+    
+    if (nextBtn) {
+        nextBtn.addEventListener('click', nextSlide);
+    }
+    
+    // Initialize
+    setupInfiniteLoop();
+    createIndicators();
+    
+    // Handle window resize - RECALCULATE CENTER
+    let resizeTimer;
+    window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+            updateSliderPosition(false); // Recalculate without transition
+        }, 250);
+    });
+    
+    // Optional: Auto-play
+    let autoPlayInterval;
+    function startAutoPlay(interval = 5000) {
+        stopAutoPlay();
+        autoPlayInterval = setInterval(nextSlide, interval);
+    }
+    
+    function stopAutoPlay() {
+        if (autoPlayInterval) {
+            clearInterval(autoPlayInterval);
+        }
+    }
+    
+    // Pause auto-play on hover
+    const sliderContainer = sliderTrack.parentElement.parentElement;
+    if (sliderContainer) {
+        sliderContainer.addEventListener('mouseenter', stopAutoPlay);
+        sliderContainer.addEventListener('mouseleave', () => {
+            // Uncomment to enable auto-play
+            // startAutoPlay();
+        });
+    }
+    
+    // Uncomment to start auto-play on load
+    // startAutoPlay();
 });
 
 // ==================== SMOOTH SCROLL FOR ALL ANCHOR LINKS ====================
@@ -458,4 +555,100 @@ $(document).ready(function() {
     setTimeout(function() {
         $('body').animate({ opacity: 1 }, 500);
     }, 100);
+});
+
+// ==================== DYNAMIC STATS COUNTER ====================
+function fetchStats() {
+    const totalKKElement = document.getElementById('totalKK');
+    const totalSectorsElement = document.getElementById('totalSectors');
+    
+    // Add loading state
+    if (totalKKElement) totalKKElement.classList.add('loading');
+    if (totalSectorsElement) totalSectorsElement.classList.add('loading');
+    
+    // Fetch data from API
+    fetch('get_stats.php')
+        .then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                // Set target values
+                if (totalKKElement) {
+                    totalKKElement.setAttribute('data-target', data.total_kk);
+                    animateCounter(totalKKElement, data.total_kk);
+                }
+                
+                if (totalSectorsElement) {
+                    totalSectorsElement.setAttribute('data-target', data.total_sectors);
+                    animateCounter(totalSectorsElement, data.total_sectors);
+                }
+            } else {
+                console.error('Failed to fetch stats:', data.error);
+                // Set fallback values
+                if (totalKKElement) totalKKElement.textContent = '--';
+                if (totalSectorsElement) totalSectorsElement.textContent = '--';
+            }
+        })
+        .catch(error => {
+            console.error('Error fetching stats:', error);
+            // Set error state
+            if (totalKKElement) {
+                totalKKElement.textContent = '--';
+                totalKKElement.classList.remove('loading');
+            }
+            if (totalSectorsElement) {
+                totalSectorsElement.textContent = '--';
+                totalSectorsElement.classList.remove('loading');
+            }
+        });
+}
+
+// Animated counter function
+function animateCounter(element, target) {
+    let current = 0;
+    const increment = target / 100; // Divide into 100 steps
+    const duration = 2000; // 2 seconds
+    const stepTime = duration / 100;
+    
+    element.classList.remove('loading');
+    
+    const timer = setInterval(() => {
+        current += increment;
+        
+        if (current >= target) {
+            element.textContent = Math.floor(target);
+            clearInterval(timer);
+        } else {
+            element.textContent = Math.floor(current);
+        }
+    }, stepTime);
+}
+
+// Intersection Observer for stats animation trigger
+function initStatsObserver() {
+    const statsSection = document.querySelector('.stats-majestic');
+    
+    if (!statsSection) return;
+    
+    const observerOptions = {
+        threshold: 0.3,
+        rootMargin: '0px'
+    };
+    
+    let hasAnimated = false;
+    
+    const statsObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (entry.isIntersecting && !hasAnimated) {
+                fetchStats();
+                hasAnimated = true;
+            }
+        });
+    }, observerOptions);
+    
+    statsObserver.observe(statsSection);
+}
+
+// Initialize on page load
+document.addEventListener('DOMContentLoaded', function() {
+    initStatsObserver();
 });

@@ -1,10 +1,10 @@
-<?php
+/* <?php
 include "koneksi.php";
 
 // Fetch warta dari database (jika ada)
 $sql_warta = "SELECT * FROM warta ORDER BY tanggal_warta DESC LIMIT 10";
 $result_warta = mysqli_query($conn, $sql_warta);
-?>
+?> */
 <!DOCTYPE html>
 <html lang="id">
 <head>
